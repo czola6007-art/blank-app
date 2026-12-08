@@ -222,10 +222,9 @@ if submitted:
             net_rate = Decimal("1") + (
                 Decimal(str(credit_card_fee)) - Decimal(str(credit_card_cashback))
             ) / Decimal("100")
-            twd_amount = dec_amount * current_rate * net_rate
-        else:
-            twd_amount = dec_amount * current_rate
-
+            twd_amount = dec_amount * credit_card_rate * net_rate
+else:
+    twd_amount = dec_amount * cash_rate
         twd_rounded = float(twd_amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
         new_record = {
