@@ -93,7 +93,7 @@ currency_option = st.sidebar.selectbox(
 )
 currency_code = currency_option[:3]
 
-use_manual_rate = st.sidebar.checkbox("手動指定現金匯率（覆寫即時匯率）", value=False)
+use_manual_rate = st.sidebar.checkbox( "手動指定現金匯率（僅適用現金支付）", value=False)
 manual_input = st.sidebar.number_input(
     f"現金匯率 (1 {currency_code} = ? TWD)",
     min_value=0.0001,
@@ -102,16 +102,43 @@ manual_input = st.sidebar.number_input(
     format="%.4f",
 )
 
+
+# 取得 API／快取匯率，作為刷卡參考匯率
 try:
-    if use_manual_rate:
-        current_rate = Decimal(str(manual_input))
-        st.sidebar.info(f"📌 手動匯率：1 {currency_code} = {current_rate} TWD")
-    else:
-        current_rate = get_spot_rate(currency_code, manual_rate=manual_input)
-        st.sidebar.success(f"🌐 即時/快取匯率：1 {currency_code} = {current_rate:.4f} TWD")
+    live_rate = get_spot_rate(currency_code)
+
+    st.sidebar.success(
+        f"🌐 API/快取匯率：1 {currency_code} = {live_rate:.4f} TWD"
+    )
+
 except (ValueError, RuntimeError) as err:
     st.sidebar.error(str(err))
-    current_rate = Decimal(str(manual_input))
+    live_rate = None
+
+# 設定現金匯率
+if use_manual_rate:
+    cash_rate = Decimal(str(manual_input))
+else:
+    cash_rate = live_rate
+
+# 設定刷卡匯率
+credit_card_rate = live_rate
+
+# 分別顯示現金與刷卡匯率
+if cash_rate is not None:
+    st.sidebar.info(
+        f"💵 現金匯率：1 {currency_code} = {cash_rate:.4f} TWD"
+    )
+else:
+    st.sidebar.warning("請手動設定現金匯率")
+
+if credit_card_rate is not None:
+    st.sidebar.info(
+        f"💳 刷卡參考匯率：1 {currency_code} = {credit_card_rate:.4f} TWD"
+    )
+else:
+    st.sidebar.warning("目前無法取得刷卡參考匯率")
+
 
 credit_card_fee = st.sidebar.slider(
     "海外刷卡手續費 (%)", min_value=0.0, max_value=5.0, value=init_fee, step=0.1
