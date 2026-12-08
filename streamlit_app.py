@@ -175,17 +175,23 @@ for rec in st.session_state.expenses:
     d_key = rec["日期"]
     daily_spend_dict[d_key] = round(daily_spend_dict.get(d_key, 0.0) + rec["換算台幣"], 2)
 
+
 # 儲存設定至 Supabase 按鈕
-if st.sidebar.button("☁️ 儲存設定與預算至雲端", use_container_width=True):
+if st.sidebar.button(
+    "☁️ 儲存設定與預算至雲端",
+    use_container_width=True,
+    disabled=(cash_rate is None),
+):
     save_res = save_trip_config(
         supabase=supabase,
         user_sub=user_sub,
         cashback=Decimal(str(credit_card_cashback)),
         handling_fee=Decimal(str(credit_card_fee)),
-        cash_ex_rate=current_rate,
+        cash_ex_rate=cash_rate,
         daily_budget=daily_budgets_dict,
         daily_spend=daily_spend_dict,
     )
+
     if save_res is False:
         st.sidebar.error("❌ 設定檔儲存失敗，請檢查 Supabase 連線或資料表結構。")
     else:
@@ -210,6 +216,7 @@ with st.form("expense_form", clear_on_submit=True):
 
     submitted = st.form_submit_button("確認新增記帳")
 
+
 if submitted:
     if not item_name:
         st.warning("請輸入消費名稱！")
@@ -217,15 +224,36 @@ if submitted:
         st.warning("金額必須大於 0！")
     else:
         dec_amount = Decimal(str(amount))
+
         if payment_method == "刷卡":
+            # 確認刷卡匯率是否存在
+            if credit_card_rate is None:
+                st.error("目前無法取得刷卡匯率，請稍後再試。")
+                st.stop()
+
             # 納入海外刷卡手續費與刷卡回饋淨費率
             net_rate = Decimal("1") + (
-                Decimal(str(credit_card_fee)) - Decimal(str(credit_card_cashback))
+                Decimal(str(credit_card_fee))
+                - Decimal(str(credit_card_cashback))
             ) / Decimal("100")
+
             twd_amount = dec_amount * credit_card_rate * net_rate
-else:
-    twd_amount = dec_amount * cash_rate
-        twd_rounded = float(twd_amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+        else:
+            # 確認現金匯率是否存在
+            if cash_rate is None:
+                st.error("請先手動設定現金匯率。")
+                st.stop()
+
+            twd_amount = dec_amount * cash_rate
+
+        twd_rounded = float(
+            twd_amount.quantize(
+                Decimal("0.01"),
+                rounding=ROUND_HALF_UP
+            )
+        )
+
 
         new_record = {
             "日期": selected_date,
@@ -243,21 +271,32 @@ else:
         else:
             st.toast("☁️ 已同步儲存至 Supabase！", icon="☁️")
 
+
         # 2. 更新本地狀態並同步更新雲端 daily_spend
         st.session_state.expenses.append(new_record)
+
         daily_spend_dict[selected_date] = round(
-            daily_spend_dict.get(selected_date, 0.0) + twd_rounded, 2
+            daily_spend_dict.get(selected_date, 0.0)
+            + twd_rounded, 2
         )
-        save_trip_config(
-            supabase=supabase,
-            user_sub=user_sub,
-            cashback=Decimal(str(credit_card_cashback)),
-            handling_fee=Decimal(str(credit_card_fee)),
-            cash_ex_rate=current_rate,
-            daily_budget=daily_budgets_dict,
-            daily_spend=daily_spend_dict,
+
+        if cash_rate is not None:
+            save_trip_config(
+                supabase=supabase,
+                user_sub=user_sub,
+                cashback=Decimal(str(credit_card_cashback)),
+                handling_fee=Decimal(str(credit_card_fee)),
+                cash_ex_rate=cash_rate,
+                daily_budget=daily_budgets_dict,
+                daily_spend=daily_spend_dict,
+            )
+        else:
+            st.warning("現金匯率尚未設定，暫未同步預算設定。")
+
+        st.success(
+            f"成功新增消費：{item_name}（淨支出 NT$ {twd_rounded:,.2f}）！"
         )
-        st.success(f"成功新增消費：{item_name}（淨支出 NT$ {twd_rounded:,.2f}）！")
+
 
 
 df_expenses = (
