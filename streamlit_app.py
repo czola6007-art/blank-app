@@ -3,7 +3,7 @@ import streamlit as st
 from decimal import Decimal, ROUND_HALF_UP
 
 # 匯入各成員模組
-from exchange_rate import get_spot_rate
+from exchange_rate import get_spot_rate, rate_cache
 from budget_manager import calculate_daily_budget_status
 from data_storage import (
     get_supabase_client,
@@ -104,6 +104,8 @@ manual_input = st.sidebar.number_input(
 
 
 # 取得 API／快取匯率，作為刷卡參考匯率
+if st.sidebar.button("🔄 重新取得匯率"):
+    rate_cache.pop(currency_code, None)
 try:
     live_rate = get_spot_rate(currency_code)
 
